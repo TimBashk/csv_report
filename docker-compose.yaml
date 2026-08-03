@@ -1,0 +1,62 @@
+networks:
+  report_network:
+    driver: bridge
+
+volumes:
+  report_pgdata:
+
+services:
+  report-postgres-service:
+    image: postgres:16-alpine
+    container_name: report-postgres-service
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-report}
+      POSTGRES_USER: ${DB_USERNAME:-report}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+    ports:
+      - "${DB_HOST_PORT:-5434}:5432"
+    volumes:
+      - report_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USERNAME:-report} -d ${DB_DATABASE:-report}" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - report_network
+
+  report-php-service:
+    build:
+      context: .
+      dockerfile: php/Dockerfile
+    container_name: report-php-service
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./src:/var/www/html
+    depends_on:
+      report-postgres-service:
+        condition: service_healthy
+    # Встроенный резолвер для части реестров отдаёт только AAAA-записи, а в bridge-сети
+    # нет IPv6-маршрута — из-за этого зависают загрузки composer.
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    networks:
+      - report_network
+
+  report-nginx-service:
+    image: nginx:1.29-alpine
+    container_name: report-nginx-service
+    restart: unless-stopped
+    ports:
+      - "${APP_HOST_PORT:-8080}:80"
+    volumes:
+      - ./src:/var/www/html
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - report-php-service
+    networks:
+      - report_network

@@ -1,0 +1,15 @@
+includes:
+    - ./vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 6
+
+    paths:
+        - app
+        - database
+        - tests
+
+    ignoreErrors:
+        # Mockery's fluent expectation API is not typed well enough for level 6.
+        - '#Call to an undefined method Mockery\\ExpectationInterface\|Mockery\\HigherOrderMessage::#'
+        - '#Call to an undefined method Mockery\\LegacyMockInterface::#'
